@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'who_needs_care_sheet.dart';
 
 class AccountCreatedScreen extends StatefulWidget {
   const AccountCreatedScreen({super.key});
@@ -62,6 +63,7 @@ class _AccountCreatedScreenState extends State<AccountCreatedScreen>
     final userName = (args is Map && args['name'] != null && args['name'].toString().isNotEmpty)
         ? args['name'].toString()
         : 'Nipuni';
+    final role = (args is Map && args['role'] is String) ? args['role'] as String : null;
 
     const Color darkGreen = Color(0xFF06402B);
     const Color creamColor = Color(0xFFF6F0E2);
@@ -189,10 +191,13 @@ class _AccountCreatedScreenState extends State<AccountCreatedScreen>
                       child: InkWell(
                         borderRadius: BorderRadius.circular(15),
                         onTap: () {
-                          Navigator.pushNamed(
-                            context,
-                            '/role-selection',
-                          );
+                          if (role == 'caregiver') {
+                            Navigator.pushNamed(context, '/caregiver-onboarding-1');
+                          } else if (role == 'patient') {
+                            showWhoNeedsCareSheet(context);
+                          } else {
+                            Navigator.pushNamed(context, '/role-selection');
+                          }
                         },
                         child: const Center(
                           child: Text(
