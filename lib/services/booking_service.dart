@@ -1,6 +1,17 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'document_verification.dart';
 import 'patient_service.dart';
+
+/// Thrown when a request targets a caregiver whose documents aren't all approved
+/// by an admin yet.
+class CaregiverNotVerifiedException implements Exception {
+  final String caregiverName;
+  const CaregiverNotVerifiedException(this.caregiverName);
+
+  @override
+  String toString() => '$caregiverName is still waiting for document verification.';
+}
 
 /// Thin wrapper around the `bookingRequests` Firestore collection — each
 /// document is one patient→caregiver care request, from the moment it's
@@ -38,6 +49,12 @@ class BookingService {
     // (the common case) means the patient booked for themselves.
     String? createdByUid,
   }) async {
+    if (caregiverId != null) {
+      final profile = await _firestore.collection('caregiverProfiles').doc(caregiverId).get();
+      if (!profile.exists || !allDocumentsApproved({...?profile.data()})) {
+        throw CaregiverNotVerifiedException(caregiverName);
+      }
+    }
     await _collection.add({
       'patientUid': patientUid,
       if (createdByUid != null && createdByUid != patientUid) 'createdByUid': createdByUid,
@@ -191,6 +208,7 @@ class BookingService {
         'duration': data['duration'],
         'endDate': data['endDate'],
         'location': data['location'],
+        'isAdvanced': data['isAdvanced'],
         'originalBookingId': bookingId,
         'createdAt': data['createdAt'],
         'cancelledAt': FieldValue.serverTimestamp(),

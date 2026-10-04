@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/chat_service.dart';
 import '../services/patient_service.dart';
 import '../widgets/no_underline_text_editing_controller.dart';
+import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
 
 // ─────────────────────────────────────────────────────────────
@@ -47,6 +48,7 @@ class _CaregiverChatScreenState extends State<CaregiverChatScreen> {
   String? _patientName;
   bool _isPlayingAudio = false;
   Stream<List<Map<String, dynamic>>>? _messagesStream;
+  String? _lastMarkedMessageId;
 
   @override
   void initState() {
@@ -71,6 +73,19 @@ class _CaregiverChatScreenState extends State<CaregiverChatScreen> {
     _resolvePatientName();
   }
 
+  // Messages that arrive while this chat is open would otherwise leave the
+  // unread counter (and the red badge) stuck above zero after leaving.
+  void _markIncomingReadIfNeeded(List<Map<String, dynamic>> messages) {
+    if (messages.isEmpty) return;
+    final last = messages.last;
+    if (last['senderRole'] == 'caregiver' || last['id'] == _lastMarkedMessageId) return;
+    _lastMarkedMessageId = last['id'] as String?;
+    final bookingId = _args['bookingId'] as String?;
+    if (bookingId != null && bookingId.isNotEmpty) {
+      ChatService.markAsRead(bookingId: bookingId, readerRole: 'caregiver');
+    }
+  }
+
   @override
   void dispose() {
     _textController.dispose();
@@ -83,9 +98,15 @@ class _CaregiverChatScreenState extends State<CaregiverChatScreen> {
     if (uid == null) return;
     final profile = await PatientService.getPatientProfile(uid);
     final name = (profile?['name'] as String?)?.trim();
+    final photo = (profile?['photoUrl'] as String?)?.trim();
     if (!mounted) return;
-    setState(() => _patientName = name != null && name.isNotEmpty ? name : null);
+    setState(() {
+      _patientName = name != null && name.isNotEmpty ? name : null;
+      _patientPhoto = photo != null && photo.isNotEmpty ? photo : null;
+    });
   }
+
+  String? _patientPhoto;
 
   String get _patientDisplayName => _patientName ?? (_args['patientName'] as String? ?? 'Patient');
 
@@ -209,15 +230,18 @@ class _CaregiverChatScreenState extends State<CaregiverChatScreen> {
               ),
             ),
             alignment: Alignment.center,
-            child: Text(
-              _initials,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                color: Color(0xFF42413F),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            clipBehavior: Clip.antiAlias,
+            child: _patientPhoto != null
+                ? RemoteOrLocalImage(source: _patientPhoto!, width: 38, height: 38, fit: BoxFit.cover)
+                : Text(
+                    _initials,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      color: Color(0xFF42413F),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -335,6 +359,7 @@ class _CaregiverChatScreenState extends State<CaregiverChatScreen> {
       stream: _messagesStream,
       builder: (context, snapshot) {
         final messages = snapshot.data ?? const [];
+        _markIncomingReadIfNeeded(messages);
 
         if (messages.isEmpty) {
           return _buildEmptyPlaceholder();

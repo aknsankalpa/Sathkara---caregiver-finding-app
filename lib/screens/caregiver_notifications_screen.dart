@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
+import '../services/caregiver_service.dart';
 import '../services/notification_badge_service.dart';
 import '../services/patient_service.dart';
 import '../services/profile_gate.dart';
@@ -59,6 +60,7 @@ class _CaregiverNotificationsScreenState extends State<CaregiverNotificationsScr
   Stream<List<Map<String, dynamic>>>? _bookingsStream;
   Stream<List<Map<String, dynamic>>>? _reviewsStream;
   final Map<String, String> _patientNames = {};
+  Set<String> _dismissedReviewIds = {};
   Timer? _tickTimer;
 
   @override
@@ -69,6 +71,11 @@ class _CaregiverNotificationsScreenState extends State<CaregiverNotificationsScr
     if (uid != null) {
       _bookingsStream = BookingService.streamBookingsForCaregiver(uid);
       _reviewsStream = ReviewService.streamReviewsForCaregiver(uid);
+      CaregiverService.getCaregiverProfile(uid).then((profile) {
+        if (!mounted) return;
+        final ids = (profile?['dismissedReviewIds'] as List?)?.cast<String>() ?? const [];
+        setState(() => _dismissedReviewIds = ids.toSet());
+      });
       // Marks everything currently shown here as read, so the badge above
       // the Notification icon (see CaregiverBottomNav) clears — real, not
       // just a local flag, so it also clears on the caregiver's other
@@ -184,18 +191,6 @@ class _CaregiverNotificationsScreenState extends State<CaregiverNotificationsScr
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(22, 16, 22, 10),
-              child: Text(
-                'Notifications',
-                style: TextStyle(
-                  fontFamily: 'Open Sans',
-                  color: titleDark,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
             Expanded(child: _buildBody(context)),
             const CaregiverBottomNav(activeTab: CaregiverNavTab.notification),
           ],
@@ -204,9 +199,54 @@ class _CaregiverNotificationsScreenState extends State<CaregiverNotificationsScr
     );
   }
 
+  Future<void> _markReviewsAsRead(List<String> reviewIds) async {
+    final uid = AuthService.currentUser?.uid;
+    if (uid == null || reviewIds.isEmpty) return;
+    setState(() => _dismissedReviewIds.addAll(reviewIds));
+    await CaregiverService.dismissReviewNotifications(uid, reviewIds);
+  }
+
+  Widget _buildHeader(List<String> visibleReviewIds) {
+    final hasReviews = visibleReviewIds.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'Notifications',
+            style: TextStyle(
+              fontFamily: 'Open Sans',
+              color: titleDark,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          GestureDetector(
+            onTap: hasReviews ? () => _markReviewsAsRead(visibleReviewIds) : null,
+            child: Text(
+              'Mark as read',
+              style: TextStyle(
+                fontFamily: 'Open Sans',
+                color: hasReviews ? titleDark : titleDark.withValues(alpha: 0.35),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context) {
     if (_bookingsStream == null) {
-      return _buildEmptyState();
+      return Column(
+        children: [
+          _buildHeader(const []),
+          Expanded(child: _buildEmptyState()),
+        ],
+      );
     }
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: _bookingsStream,
@@ -215,16 +255,26 @@ class _CaregiverNotificationsScreenState extends State<CaregiverNotificationsScr
         return StreamBuilder<List<Map<String, dynamic>>>(
           stream: _reviewsStream,
           builder: (context, reviewSnap) {
-            final reviews = reviewSnap.data ?? const [];
+            final reviews = (reviewSnap.data ?? const [])
+                .where((r) => !_dismissedReviewIds.contains(r['id']))
+                .toList();
             final cards = _buildCards(bookings, reviews);
-            if (cards.isEmpty) {
-              return _buildEmptyState();
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(17, 4, 17, 16),
-              itemCount: cards.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) => cards[i],
+            final reviewIds = reviews.map((r) => r['id'] as String).toList();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(reviewIds),
+                Expanded(
+                  child: cards.isEmpty
+                      ? _buildEmptyState()
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(17, 4, 17, 16),
+                          itemCount: cards.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (context, i) => cards[i],
+                        ),
+                ),
+              ],
             );
           },
         );

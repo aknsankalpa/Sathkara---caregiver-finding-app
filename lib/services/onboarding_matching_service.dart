@@ -1,4 +1,5 @@
 import '../data/sri_lankan_cities.dart';
+import 'document_verification.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
 //  OnboardingMatchingService — the algorithm behind the "top match" preview
@@ -125,6 +126,7 @@ class OnboardingMatchingService {
 
   static bool isEligible(Map<String, dynamic> caregiver, OnboardingMatchContext ctx) {
     return _nicVerifiedEligible(caregiver) &&
+        allDocumentsApproved(caregiver) &&
         _careCategoryEligible(caregiver, ctx) &&
         _requiredSkillsEligible(caregiver, ctx) &&
         _genderEligible(caregiver, ctx) &&

@@ -1,4 +1,5 @@
 import '../data/sri_lankan_cities.dart';
+import 'document_verification.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
 //  MatchingService — the advanced-match wizard's algorithm, implementing
@@ -204,6 +205,7 @@ class MatchingService {
   // ── Stage 1 — hard filters ──────────────────────────────────────────
   static bool isEligible(Map<String, dynamic> caregiver, MatchContext ctx) {
     return _nicVerifiedEligible(caregiver) &&
+        allDocumentsApproved(caregiver) &&
         _careCategoryEligible(caregiver, ctx) &&
         _requiredSkillsEligible(caregiver, ctx) &&
         _availabilityEligible(caregiver) &&

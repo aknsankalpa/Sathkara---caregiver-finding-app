@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../services/auth_service.dart';
@@ -6,8 +7,10 @@ import '../services/booking_service.dart';
 import '../services/caregiver_service.dart';
 import '../services/family_access_service.dart';
 import '../services/patient_service.dart';
+import '../services/payment_service.dart';
 import '../services/review_service.dart';
 import '../widgets/caregiver_bottom_nav.dart';
+import '../widgets/message_unread_badge.dart';
 import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
 
@@ -62,6 +65,7 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
   String _caregiverName = 'Caregiver';
   Stream<List<Map<String, dynamic>>>? _bookingsStream;
   Stream<List<Map<String, dynamic>>>? _reviewsStream;
+  Stream<List<Map<String, dynamic>>>? _paymentsStream;
   final Map<String, ({String name, String? photoUrl})> _patientInfo = {};
   Timer? _tickTimer;
 
@@ -73,6 +77,7 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
     if (uid != null) {
       _bookingsStream = BookingService.streamBookingsForCaregiver(uid);
       _reviewsStream = ReviewService.streamReviewsForCaregiver(uid);
+      _paymentsStream = PaymentService.streamPaymentsForCaregiver(uid);
       _loadProfile(uid);
     }
     // Redundant safety net for FamilyAccessService's invite check — see
@@ -226,7 +231,13 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
                   stream: _reviewsStream,
                   builder: (context, reviewSnap) {
                     final reviews = reviewSnap.data ?? const [];
-                    return _buildBody(context, bookings, reviews);
+                    return StreamBuilder<List<Map<String, dynamic>>>(
+                      stream: _paymentsStream,
+                      builder: (context, paymentSnap) {
+                        final payments = paymentSnap.data ?? const [];
+                        return _buildBody(context, bookings, reviews, payments);
+                      },
+                    );
                   },
                 );
               },
@@ -242,6 +253,7 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
     BuildContext context,
     List<Map<String, dynamic>> bookings,
     List<Map<String, dynamic>> reviews,
+    List<Map<String, dynamic>> payments,
   ) {
     final now = DateTime.now();
 
@@ -338,7 +350,7 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
                       Expanded(
                         child: _statCard(
                           label: 'This month Earned',
-                          value: _formatEarned(bookings),
+                          value: _formatEarned(payments),
                           valueColor: const Color(0xFF0F6466),
                           caption: 'LKR this month',
                           delta: _deltaFor(thisMonth, lastMonth),
@@ -405,19 +417,20 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
     return (up: change >= 0, label: '${change.abs().toStringAsFixed(1)}%');
   }
 
-  /// Formats the total earned this month from bookings.
-  /// Uses a simple per-booking rate (LKR 5,000) as a proxy since the
-  /// actual rate isn't stored on the booking document.
-  String _formatEarned(List<Map<String, dynamic>> bookings) {
+  /// Real completed payments created this month — same source and rule the
+  /// caregiver's Earnings screen uses.
+  String _formatEarned(List<Map<String, dynamic>> payments) {
     final now = DateTime.now();
-    int count = 0;
-    for (final b in bookings) {
-      final start = _shiftStart(b);
-      if (start != null && start.year == now.year && start.month == now.month) count++;
+    final monthStart = DateTime(now.year, now.month, 1);
+    var total = 0.0;
+    for (final p in payments) {
+      if (p['status'] != 'completed') continue;
+      final createdAt = p['createdAt'];
+      if (createdAt is! Timestamp || createdAt.toDate().isBefore(monthStart)) continue;
+      total += (p['amount'] as num?)?.toDouble() ?? 0;
     }
-    final total = count * 5000;
-    if (total >= 1000) return '${(total / 1000).toStringAsFixed(0)}k';
-    return '$total';
+    if (total >= 1000) return '${(total / 1000).toStringAsFixed(total % 1000 == 0 ? 0 : 1)}k';
+    return total.round().toString();
   }
 
   // ── Header ───────────────────────────────────────────────────────────────
@@ -456,23 +469,26 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
               const SizedBox(width: 12),
               GestureDetector(
                 onTap: () => Navigator.pushNamed(context, '/caregiver-own-profile'),
-                child: ValueListenableBuilder<String?>(
-                  valueListenable: AppState.caregiverProfileImagePath,
-                  builder: (context, imagePath, _) {
-                    return Container(
-                      width: 50,
-                      height: 50,
-                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
-                      child: imagePath != null
-                          ? ClipOval(child: RemoteOrLocalImage(source: imagePath, width: 50, height: 50))
-                          : Center(
-                              child: Text(
-                                _initialsOf(_caregiverName),
-                                style: const TextStyle(fontFamily: 'Quattrocento Sans', color: Color(0xFF06402B), fontSize: 20, fontWeight: FontWeight.w700),
+                child: MessageUnreadBadge(
+                  role: 'caregiver',
+                  child: ValueListenableBuilder<String?>(
+                    valueListenable: AppState.caregiverProfileImagePath,
+                    builder: (context, imagePath, _) {
+                      return Container(
+                        width: 50,
+                        height: 50,
+                        decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                        child: imagePath != null
+                            ? ClipOval(child: RemoteOrLocalImage(source: imagePath, width: 50, height: 50))
+                            : Center(
+                                child: Text(
+                                  _initialsOf(_caregiverName),
+                                  style: const TextStyle(fontFamily: 'Quattrocento Sans', color: Color(0xFF06402B), fontSize: 20, fontWeight: FontWeight.w700),
+                                ),
                               ),
-                            ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -713,7 +729,19 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
     final isToday = start.year == now.year && start.month == now.month && start.day == now.day;
     final dateLabel = isToday ? 'Today' : _formatDate(start);
 
-    return Container(
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(
+        context,
+        '/caregiver-patient-profile',
+        arguments: {
+          'patientUid': booking['patientUid'],
+          'careType': booking['careType'],
+          'startDate': booking['startDate'],
+          'startTime': booking['startTime'],
+          'endTime': booking['endTime'],
+        },
+      ),
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(color: scheduleCardBg, borderRadius: BorderRadius.circular(12)),
@@ -761,6 +789,7 @@ class _CaregiverDashboardScreenState extends State<CaregiverDashboardScreen> {
             child: Text(statusLabel, style: const TextStyle(fontFamily: 'Open Sans', color: scheduleBadgeText, fontSize: 11, fontWeight: FontWeight.w600)),
           ),
         ],
+      ),
       ),
     );
   }

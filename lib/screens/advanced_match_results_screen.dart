@@ -112,21 +112,28 @@ class _AdvancedMatchResultsScreenState
     final startTime = _bookingArgs['startTime'] as String? ?? '';
     final location = _bookingArgs['location'] as String? ?? AppState.careLocation.value;
 
-    await BookingService.createBookingRequest(
-      patientUid: uid,
-      caregiverId: m.caregiver['uid'] as String?,
-      caregiverName: name,
-      careType: careType,
-      startDate: startDate,
-      startTime: startTime,
-      endTime: _bookingArgs['endTime'] as String?,
-      duration: _bookingArgs['duration'] as String?,
-      endDate: _bookingArgs['endDate'] as String?,
-      location: location,
-      locationLat: _bookingArgs['lat'] as double?,
-      locationLng: _bookingArgs['lng'] as double?,
-      isAdvanced: true,
-    );
+    try {
+      await BookingService.createBookingRequest(
+        patientUid: uid,
+        caregiverId: m.caregiver['uid'] as String?,
+        caregiverName: name,
+        careType: careType,
+        startDate: startDate,
+        startTime: startTime,
+        endTime: _bookingArgs['endTime'] as String?,
+        duration: _bookingArgs['duration'] as String?,
+        endDate: _bookingArgs['endDate'] as String?,
+        location: location,
+        locationLat: _bookingArgs['lat'] as double?,
+        locationLng: _bookingArgs['lng'] as double?,
+        isAdvanced: true,
+      );
+    } on CaregiverNotVerifiedException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+      return;
+    }
     if (!mounted) return;
     showRequestSentDialog(context);
   }

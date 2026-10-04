@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
 import '../services/notification_badge_service.dart';
+import '../services/patient_service.dart';
 import '../services/payment_service.dart';
 import '../widgets/patient_notification_badge.dart';
 import '../widgets/status_bar.dart';
@@ -74,7 +75,18 @@ class _AppNotification {
     this.endTime,
     this.bookingId,
   });
+
+  String get id => '${type.name}:${bookingId ?? title}';
+
+  bool get requiresAction => _actionRequiredTypes.contains(type);
 }
+
+// Only these need the patient to do something (pay, or respond to a caregiver
+// running late). Everything else is informational and can be marked as read.
+const Set<_NotificationType> _actionRequiredTypes = {
+  _NotificationType.bookingAccepted,
+  _NotificationType.caregiverOnTheWay,
+};
 
 class _NotificationStyle {
   final IconData icon;
@@ -145,7 +157,19 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   StreamSubscription<List<Map<String, dynamic>>>? _bookingsSub;
   Timer? _tickTimer;
 
-  List<_AppNotification> get _notifications => _deriveNotifications(_bookings);
+  Set<String> _dismissedIds = {};
+
+  List<_AppNotification> get _notifications => _deriveNotifications(_bookings)
+      .where((n) => n.requiresAction || !_dismissedIds.contains(n.id))
+      .toList();
+
+  Future<void> _markAllRead() async {
+    final uid = AuthService.currentUser?.uid;
+    final ids = _notifications.where((n) => !n.requiresAction).map((n) => n.id).toList();
+    if (uid == null || ids.isEmpty) return;
+    setState(() => _dismissedIds.addAll(ids));
+    await PatientService.dismissNotifications(uid, ids);
+  }
 
   @override
   void initState() {
@@ -168,6 +192,11 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     if (uid != null) {
       _bookingsSub = BookingService.streamBookingsForPatient(uid).listen((docs) {
         if (mounted) setState(() => _bookings = docs);
+      });
+      PatientService.getPatientProfile(uid).then((profile) {
+        if (!mounted) return;
+        final ids = (profile?['dismissedNotificationIds'] as List?)?.cast<String>() ?? const [];
+        setState(() => _dismissedIds = ids.toSet());
       });
       // Marks everything currently shown here as read, so the badge above
       // the Notification icon in the bottom nav clears — real, not just a
@@ -287,6 +316,19 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       }
 
       final status = b['status'] as String?;
+      if (status == 'declined') {
+        final caregiverName = (b['caregiverName'] as String?) ?? 'The caregiver';
+        final respondedAt = b['respondedAt'];
+        result.add(_AppNotification(
+          type: _NotificationType.requestDeclined,
+          title: 'Request declined',
+          body: '$caregiverName is unable to take your request. You can look for another caregiver.',
+          timeAgo: respondedAt is Timestamp ? _timeAgoFrom(respondedAt.toDate()) : 'recently',
+          caregiverName: caregiverName,
+          bookingId: b['id'] as String?,
+        ));
+        continue;
+      }
       if (status != 'confirmed') continue;
       if (b['arrivalConfirmed'] == true) continue;
       // Already paid — the payment-completed card above covers it, don't
@@ -894,12 +936,12 @@ class _NotificationsScreenState extends State<NotificationsScreen>
             ),
           ),
           GestureDetector(
-            onTap: _notifications.isEmpty ? null : () {},
+            onTap: _notifications.any((n) => !n.requiresAction) ? _markAllRead : null,
             child: Text(
               'Mark all read',
               style: TextStyle(
                 fontFamily: 'Open Sans',
-                color: Colors.black.withValues(alpha: 0.6),
+                color: Colors.black.withValues(alpha: _notifications.any((n) => !n.requiresAction) ? 0.6 : 0.25),
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),

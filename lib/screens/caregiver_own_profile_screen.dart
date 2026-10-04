@@ -7,6 +7,7 @@ import '../services/matching_service.dart' show nvqLabels;
 import '../services/payment_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/caregiver_bottom_nav.dart';
+import '../widgets/message_unread_badge.dart';
 import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
 import '../widgets/upload_picker_sheet.dart';
@@ -931,21 +932,25 @@ class _CaregiverOwnProfileScreenState extends State<CaregiverOwnProfileScreen> {
       (
         icon: Icons.chat_bubble_outline_rounded,
         label: 'Messages',
+        showUnread: true,
         onTap: () => Navigator.pushNamed(context, '/caregiver-messages')
       ),
       (
         icon: Icons.notifications_none_rounded,
         label: 'Notification preferences',
+        showUnread: false,
         onTap: () => _comingSoon('Notification preferences')
       ),
       (
         icon: Icons.lock_outline_rounded,
         label: 'Privacy & security',
+        showUnread: false,
         onTap: () => _comingSoon('Privacy & security')
       ),
       (
         icon: Icons.help_outline_rounded,
         label: 'Help & support',
+        showUnread: false,
         onTap: () => _comingSoon('Help & support')
       ),
     ];
@@ -987,6 +992,12 @@ class _CaregiverOwnProfileScreenState extends State<CaregiverOwnProfileScreen> {
                       ),
                     ),
                   ),
+                  if (row.showUnread)
+                    MessageUnreadCountBuilder(
+                      role: 'caregiver',
+                      builder: (_, unread) => UnreadCountPill(count: unread),
+                    ),
+                  if (row.showUnread) const SizedBox(width: 6),
                   const Icon(Icons.chevron_right_rounded, color: Color(0xFF64748B), size: 18),
                 ],
               ),

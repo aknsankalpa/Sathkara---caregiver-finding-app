@@ -153,6 +153,14 @@ async function runSeed() {
       careTypes: cg.careTypes,
       languagesSpoken: cg.languagesSpoken,
       nicVerified: true,
+      policeClearanceUrl: 'https://example.test/demo-police-clearance.pdf',
+      documentReviews: {
+        policeClearance: {
+          status: 'approved',
+          decidedBy: 'demo seed',
+          decidedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+      },
       available: true,
       jobsDone: 0,
       bio: 'Demo caregiver profile seeded for matching-algorithm verification.',

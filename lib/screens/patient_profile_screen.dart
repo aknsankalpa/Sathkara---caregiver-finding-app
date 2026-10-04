@@ -8,6 +8,7 @@ import '../services/patient_service.dart';
 import '../services/review_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/message_unread_badge.dart';
 import '../widgets/patient_notification_badge.dart';
 import '../widgets/remote_or_local_image.dart';
 import '../widgets/upload_picker_sheet.dart';
@@ -248,9 +249,27 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                                 _buildFavouriteCard(context),
                                 const SizedBox(height: 12),
                                 _menuRow(
-                                  icon: Icons.chat_bubble_outline_rounded,
-                                  label: 'Messages',
-                                  onTap: () => Navigator.pushNamed(context, '/messages'),
+                                  icon: Icons.menu_book_rounded,
+                                  label: 'Care journal',
+                                  onTap: () {
+                                    final uid = AuthService.currentUser?.uid;
+                                    if (uid == null) return;
+                                    Navigator.pushNamed(
+                                      context,
+                                      '/care-journal',
+                                      arguments: {'patientUid': uid, 'patientName': _name, 'canEdit': true},
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                MessageUnreadCountBuilder(
+                                  role: 'patient',
+                                  builder: (context, count) => _menuRow(
+                                    icon: Icons.chat_bubble_outline_rounded,
+                                    label: 'Messages',
+                                    badgeCount: count,
+                                    onTap: () => Navigator.pushNamed(context, '/messages'),
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
                                 _menuRow(
@@ -1177,6 +1196,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
     required IconData icon,
     required String label,
     required VoidCallback onTap,
+    int badgeCount = 0,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -1200,6 +1220,8 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                       fontSize: 13,
                       fontWeight: FontWeight.w600)),
             ),
+            UnreadCountPill(count: badgeCount),
+            if (badgeCount > 0) const SizedBox(width: 6),
             const Icon(Icons.chevron_right_rounded, color: menuChevron, size: 20),
           ],
         ),

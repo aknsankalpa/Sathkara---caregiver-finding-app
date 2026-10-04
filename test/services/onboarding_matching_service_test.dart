@@ -20,6 +20,8 @@ Map<String, dynamic> _caregiver({
     'careTypes': careTypes,
     'gender': gender,
     'nicVerified': nicVerified,
+    'policeClearanceUrl': 'https://example.test/police.pdf',
+    'documentReviews': {'policeClearance': {'status': 'approved'}},
     'adjustedRating': adjustedRating,
     'reviewCount': reviewCount,
   };

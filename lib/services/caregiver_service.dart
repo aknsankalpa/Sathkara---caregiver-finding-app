@@ -16,6 +16,15 @@ class CaregiverService {
     return _collection.doc(uid).set(data, SetOptions(merge: true));
   }
 
+  /// Records review-notification ids the caregiver has marked as read, so
+  /// they stop appearing in their notifications feed.
+  static Future<void> dismissReviewNotifications(String uid, List<String> reviewIds) {
+    return _collection.doc(uid).set(
+      {'dismissedReviewIds': FieldValue.arrayUnion(reviewIds)},
+      SetOptions(merge: true),
+    );
+  }
+
   static Future<Map<String, dynamic>?> getCaregiverProfile(String uid) async {
     final snap = await _collection.doc(uid).get();
     if (!snap.exists) return null;

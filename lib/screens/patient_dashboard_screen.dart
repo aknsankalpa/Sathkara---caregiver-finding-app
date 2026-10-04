@@ -15,6 +15,7 @@ import '../services/onboarding_matching_service.dart';
 import '../services/patient_service.dart';
 import '../services/review_service.dart';
 import '../services/profile_gate.dart';
+import '../widgets/message_unread_badge.dart';
 import '../widgets/patient_notification_badge.dart';
 import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
@@ -553,7 +554,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen>
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => Navigator.pushNamed(context, '/patient-profile'),
-            child: ValueListenableBuilder<String?>(
+            child: MessageUnreadBadge(role: 'patient', child: ValueListenableBuilder<String?>(
               valueListenable: AppState.profileImagePath,
               builder: (_, imagePath, _) {
                 return Container(
@@ -587,7 +588,7 @@ class _PatientDashboardScreenState extends State<PatientDashboardScreen>
                         ),
                 );
               },
-            ),
+            )),
           ),
         ],
       ),

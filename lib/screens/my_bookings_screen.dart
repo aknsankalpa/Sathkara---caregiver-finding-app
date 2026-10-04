@@ -628,7 +628,16 @@ class _MyBookingsScreenState extends State<MyBookingsScreen>
                 stream: _bookingsStream,
                 builder: (context, snapshot) {
                   final docs = snapshot.data ?? const [];
-                  final allBookings = docs.map(_bookingFromDoc).toList();
+                  // Advanced-match requests with no specific caregiver picked
+                  // yet are never shown here — a booking only appears once the
+                  // patient has actually requested a caregiver from results.
+                  // Older placeholder rows (and their cancelled copies, which
+                  // don't carry isAdvanced) are identified by the placeholder name.
+                  final allBookings = docs
+                      .where((d) => !(d['caregiverId'] == null &&
+                          (d['isAdvanced'] == true || d['caregiverName'] == 'Matching caregivers')))
+                      .map(_bookingFromDoc)
+                      .toList();
 
                   // No requests at all yet — filter tabs have nothing to
                   // filter, so skip straight to the welcoming empty state.

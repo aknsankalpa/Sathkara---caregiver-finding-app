@@ -85,7 +85,13 @@ class _CaregiverPatientProfileScreenState extends State<CaregiverPatientProfileS
     });
   }
 
-  String get _name => (_profile?['name'] as String?)?.trim().isNotEmpty == true ? _profile!['name'] as String : 'Patient';
+  String get _name {
+    final name = (_profile?['name'] as String?)?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final patientName = (_profile?['patientName'] as String?)?.trim();
+    if (patientName != null && patientName.isNotEmpty) return patientName;
+    return 'Patient';
+  }
 
   String _initials() {
     final trimmed = _name.trim();
@@ -336,6 +342,7 @@ class _CaregiverPatientProfileScreenState extends State<CaregiverPatientProfileS
         '/care-journal',
         arguments: {
           'patientUid': _patientUid,
+          'canEdit': true,
           'patientName': _name,
           'careType': _args['careType'],
           'startDate': _args['startDate'],

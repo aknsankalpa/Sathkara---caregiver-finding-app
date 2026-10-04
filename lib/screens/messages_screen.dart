@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
+import '../services/chat_service.dart';
 import '../services/caregiver_service.dart';
 import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
@@ -53,6 +54,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final uid = AuthService.currentUser?.uid;
     if (uid != null) {
       _bookingsStream = BookingService.streamBookingsForPatient(uid);
+      ChatService.markAllRead(uid: uid, role: 'patient');
     }
   }
 

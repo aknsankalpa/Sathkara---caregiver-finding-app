@@ -61,7 +61,6 @@ class ConfirmBookingScreen extends StatelessWidget {
     final caregiverName = args?['caregiverName'] as String? ?? 'Your caregiver';
 
     // Advanced-only quiz answers
-    final training   = args?['training']   as String?;
     final languages  = args?['languages']  as List?;
     final caregiverId = args?['caregiverId'] as String?;
 
@@ -155,7 +154,6 @@ class ConfirmBookingScreen extends StatelessWidget {
                           const SizedBox(height: 14),
                           _buildQualificationsCard(
                             isAdvanced: isAdvanced,
-                            training:   training,
                             languages:  languages,
                           ),
                         ],
@@ -440,7 +438,6 @@ class ConfirmBookingScreen extends StatelessWidget {
   // ── Qualifications card ────────────────────────────────────────────────────
   Widget _buildQualificationsCard({
     required bool isAdvanced,
-    String? training,
     List? languages,
   }) {
     return Container(
@@ -466,7 +463,6 @@ class ConfirmBookingScreen extends StatelessWidget {
               ),
             ),
           ),
-          _buildQualRow('Formal training', training ?? '–', isAdvanced: isAdvanced),
           _buildQualRow(
             'Languages',
             languages != null && languages.isNotEmpty
@@ -657,22 +653,29 @@ class ConfirmBookingScreen extends StatelessWidget {
     final uid = AuthService.currentUser?.uid;
     if (uid == null) return false;
     final isFlexible = careType.contains('Flexible');
-    await BookingService.createBookingRequest(
-      patientUid: onBehalfOfPatientUid ?? uid,
-      createdByUid: uid,
-      caregiverId: caregiverId,
-      caregiverName: caregiverName,
-      careType: careType,
-      startDate: startDate,
-      startTime: startTime,
-      endTime: isFlexible ? endTime : null,
-      duration: isFlexible ? null : duration,
-      endDate: isFlexible ? null : endDate,
-      location: location,
-      locationLat: locationLat,
-      locationLng: locationLng,
-      isEmergency: isEmergency,
-    );
+    try {
+      await BookingService.createBookingRequest(
+        patientUid: onBehalfOfPatientUid ?? uid,
+        createdByUid: uid,
+        caregiverId: caregiverId,
+        caregiverName: caregiverName,
+        careType: careType,
+        startDate: startDate,
+        startTime: startTime,
+        endTime: isFlexible ? endTime : null,
+        duration: isFlexible ? null : duration,
+        endDate: isFlexible ? null : endDate,
+        location: location,
+        locationLat: locationLat,
+        locationLng: locationLng,
+        isEmergency: isEmergency,
+      );
+    } on CaregiverNotVerifiedException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+      return false;
+    }
     return true;
   }
 

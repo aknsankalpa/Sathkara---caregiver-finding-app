@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/caregiver_service.dart';
 import '../widgets/no_underline_text_editing_controller.dart';
+import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
 
 class SendRequestScreen extends StatefulWidget {
@@ -19,16 +20,6 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
   static const Color fieldBorder = Color.fromRGBO(0, 0, 0, 0.3);
   static const Color fieldLabel = Color.fromRGBO(0, 0, 0, 0.85);
   static const Color fieldValue = Color.fromRGBO(0, 0, 0, 0.8);
-
-  // Dropdown options
-  static const List<String> _workSchedules = [
-    'Full-time',
-    'Part-time',
-    'Flexible',
-    'Live-in',
-  ];
-  String _selectedWorkSchedule = 'Flexible';
-  bool _dropdownOpen = false;
 
   final TextEditingController _notesController = NoUnderlineTextEditingController();
 
@@ -81,10 +72,7 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {
-        if (_dropdownOpen) setState(() => _dropdownOpen = false);
-        FocusScope.of(context).unfocus();
-      },
+      onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
         backgroundColor: bgCream,
         body: Stack(
@@ -103,8 +91,6 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
                         children: [
                           _buildCaregiverCard(),
                           const SizedBox(height: 24),
-                          _buildWorkScheduleSection(),
-                          const SizedBox(height: 20),
                           _buildSpecialNotesSection(),
                         ],
                       ),
@@ -225,8 +211,16 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
     );
   }
 
+  // The schedule is the selected caregiver's own work schedule, carried to the
+  // scheduling step — it isn't chosen on this screen.
+  String get _caregiverSchedule {
+    final types = (_caregiver?['careTypes'] as List?)?.cast<String>() ?? const [];
+    return types.isEmpty ? 'Flexible' : types.first;
+  }
+
   // ── Caregiver summary card ────────────────────────────────
   Widget _buildCaregiverCard() {
+    final photoUrl = (_caregiver?['photoUrl'] as String?)?.trim();
     final name = (_caregiver?['name'] as String?)?.trim() ?? '';
     final initials = name.isEmpty
         ? '?'
@@ -256,21 +250,24 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
           Container(
             width: 50,
             height: 50,
+            clipBehavior: Clip.antiAlias,
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               color: Color(0xFFE9C368),
             ),
-            child: Center(
-              child: Text(
-                initials,
-                style: const TextStyle(
-                  fontFamily: 'Quattrocento Sans',
-                  color: darkGreen,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            child: (photoUrl != null && photoUrl.isNotEmpty)
+                ? RemoteOrLocalImage(source: photoUrl, width: 50, height: 50, fit: BoxFit.cover)
+                : Center(
+                    child: Text(
+                      initials,
+                      style: const TextStyle(
+                        fontFamily: 'Quattrocento Sans',
+                        color: darkGreen,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -305,141 +302,6 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  // ── Work schedule dropdown ──────────────────────────────────
-  Widget _buildWorkScheduleSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Work schedule',
-          style: TextStyle(
-            fontFamily: 'Open Sans',
-            color: fieldLabel,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 10),
-        // Custom dropdown
-        GestureDetector(
-          onTap: () => setState(() => _dropdownOpen = !_dropdownOpen),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 20),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(15),
-                topRight: const Radius.circular(15),
-                bottomLeft: Radius.circular(_dropdownOpen ? 0 : 15),
-                bottomRight: Radius.circular(_dropdownOpen ? 0 : 15),
-              ),
-              border: Border.all(
-                color: _dropdownOpen ? darkGreen : fieldBorder,
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _selectedWorkSchedule,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    color: fieldValue,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-                AnimatedRotation(
-                  turns: _dropdownOpen ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: Colors.black,
-                    size: 22,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        // Dropdown list
-        AnimatedCrossFade(
-          firstChild: const SizedBox(width: double.infinity),
-          secondChild: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: bgCream,
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(15),
-                bottomRight: Radius.circular(15),
-              ),
-              border: Border(
-                left: BorderSide(color: darkGreen, width: 1),
-                right: BorderSide(color: darkGreen, width: 1),
-                bottom: BorderSide(color: darkGreen, width: 1),
-              ),
-            ),
-            child: Column(
-              children: _workSchedules
-                  .map(
-                    (schedule) => GestureDetector(
-                      onTap: () => setState(() {
-                        _selectedWorkSchedule = schedule;
-                        _dropdownOpen = false;
-                      }),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 17, vertical: 13),
-                        decoration: BoxDecoration(
-                          color: _selectedWorkSchedule == schedule
-                              ? darkGreen.withValues(alpha: 0.1)
-                              : Colors.transparent,
-                          border: schedule != _workSchedules.last
-                              ? Border(
-                                  bottom: BorderSide(
-                                      color: darkGreen.withValues(alpha: 0.15),
-                                      width: 0.5))
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              schedule,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                color: _selectedWorkSchedule == schedule
-                                    ? darkGreen
-                                    : Colors.black,
-                                fontSize: 14,
-                                fontWeight: _selectedWorkSchedule == schedule
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              ),
-                            ),
-                            if (_selectedWorkSchedule == schedule)
-                              const Icon(Icons.check_rounded,
-                                  color: darkGreen, size: 16),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          crossFadeState: _dropdownOpen
-              ? CrossFadeState.showSecond
-              : CrossFadeState.showFirst,
-          duration: const Duration(milliseconds: 200),
-        ),
-      ],
     );
   }
 
@@ -534,7 +396,7 @@ class _SendRequestScreenState extends State<SendRequestScreen> {
                   context,
                   '/schedule-care',
                   arguments: {
-                    'schedule': _selectedWorkSchedule,
+                    'schedule': _caregiverSchedule,
                     if (_caregiverId != null) 'caregiverId': _caregiverId,
                     if (_caregiver?['name'] != null)
                       'caregiverName': _caregiver!['name'],

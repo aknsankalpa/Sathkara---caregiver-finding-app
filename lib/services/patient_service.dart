@@ -15,6 +15,15 @@ class PatientService {
     return _collection.doc(uid).set(data, SetOptions(merge: true));
   }
 
+  /// Records notification ids the patient has marked as read, so the
+  /// informational ones stop appearing in their notifications feed.
+  static Future<void> dismissNotifications(String uid, List<String> ids) {
+    return _collection.doc(uid).set(
+      {'dismissedNotificationIds': FieldValue.arrayUnion(ids)},
+      SetOptions(merge: true),
+    );
+  }
+
   static Future<Map<String, dynamic>?> getPatientProfile(String uid) async {
     final snap = await _collection.doc(uid).get();
     if (!snap.exists) return null;

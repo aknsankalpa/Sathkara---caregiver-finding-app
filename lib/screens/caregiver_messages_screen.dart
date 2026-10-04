@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/booking_service.dart';
+import '../services/chat_service.dart';
 import '../services/patient_service.dart';
+import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
 
 // ─────────────────────────────────────────────────────────────
@@ -52,6 +54,7 @@ class _CaregiverMessagesScreenState extends State<CaregiverMessagesScreen> {
     final uid = AuthService.currentUser?.uid;
     if (uid != null) {
       _bookingsStream = BookingService.streamBookingsForCaregiver(uid);
+      ChatService.markAllRead(uid: uid, role: 'caregiver');
     }
   }
 
@@ -69,9 +72,12 @@ class _CaregiverMessagesScreenState extends State<CaregiverMessagesScreen> {
     final name = (profile?['name'] as String?)?.trim();
     final resolved = name != null && name.isNotEmpty ? name : 'Patient';
     _patientNames[patientUid] = resolved;
+    _patientPhotos[patientUid] = (profile?['photoUrl'] as String?)?.trim();
     if (mounted) setState(() {});
     return resolved;
   }
+
+  final Map<String, String?> _patientPhotos = {};
 
   String _initialsOf(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
@@ -190,11 +196,20 @@ class _CaregiverMessagesScreenState extends State<CaregiverMessagesScreen> {
 
   // ── Page header ───────────────────────────────────────────
   Widget _buildHeader(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(22, 8, 22, 12),
-      child: Text(
-        'Messages',
-        style: TextStyle(fontFamily: 'Inter', color: titleText, fontSize: 20, fontWeight: FontWeight.w800),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: const Icon(Icons.arrow_back_ios_new_rounded, color: titleText, size: 20),
+          ),
+          const SizedBox(width: 16),
+          const Text(
+            'Messages',
+            style: TextStyle(fontFamily: 'Inter', color: titleText, fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+        ],
       ),
     );
   }
@@ -350,6 +365,7 @@ class _CaregiverMessagesScreenState extends State<CaregiverMessagesScreen> {
               future: _resolvePatientName(booking['patientUid'] as String?),
               builder: (context, snap) {
                 final name = snap.data ?? 'Patient';
+                final photo = _patientPhotos[booking['patientUid'] as String?];
                 return Container(
                   width: 48,
                   height: 48,
@@ -358,15 +374,18 @@ class _CaregiverMessagesScreenState extends State<CaregiverMessagesScreen> {
                     gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: gradient),
                   ),
                   alignment: Alignment.center,
-                  child: Text(
-                    _initialsOf(name),
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      color: Color(0xFF42413F),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: (photo != null && photo.isNotEmpty)
+                      ? RemoteOrLocalImage(source: photo, width: 48, height: 48, fit: BoxFit.cover)
+                      : Text(
+                          _initialsOf(name),
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            color: Color(0xFF42413F),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 );
               },
             ),

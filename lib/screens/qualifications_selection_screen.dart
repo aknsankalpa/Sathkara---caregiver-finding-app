@@ -34,19 +34,11 @@ class _QualificationsSelectionScreenState
   static const Color _creamButtonText = Color(0xFFF6F0E2);
 
   // ── Quiz state ───────────────────────────────────────────────────────────
-  int _currentQ = 0; // 0-based index of current question
-  static const int _totalQ = 2;
-
-  // Q1 – Training (single-select)
-  String? _training;
-  static const _trainOptions = ['Yes', 'No'];
-
-  // Q2 – Languages (multi-select). Starts empty — matching_service.dart's
-  // language filter is only meant to apply when the patient actually states
-  // a requirement; pre-checking defaults here would silently impose one
-  // (and hard-exclude any caregiver with no recorded languagesSpoken) on
-  // every advanced-match request, even when the patient never chose it.
-  final Set<String> _languages = {};
+  // The language the caregiver must speak (single-select, required). The
+  // caregiver must speak it to be eligible (hard filter in matching_service.dart).
+  // Formal training is not asked: an uncertified caregiver's education score is
+  // estimated from their experience instead (see MatchingService._education).
+  String? _language;
   static const _langOptions = ['Sinhala', 'English', 'Tamil'];
 
   Map<String, dynamic> _bookingArgs = {};
@@ -66,57 +58,28 @@ class _QualificationsSelectionScreenState
     }
   }
 
-  void _goToQuestion(int index) {
-    setState(() => _currentQ = index);
-  }
-
   void _onNext() {
-    if (_currentQ < _totalQ - 1) {
-      _goToQuestion(_currentQ + 1);
-    } else {
-      // Last question → navigate to confirm-booking
-      Navigator.pushNamed(
-        context,
-        '/confirm-booking',
-        arguments: {
-          ..._bookingArgs,
-          'training': _training,
-          'languages': _languages.toList(),
-        },
-      );
-    }
+    Navigator.pushNamed(
+      context,
+      '/confirm-booking',
+      arguments: {
+        ..._bookingArgs,
+        'languages': [_language],
+      },
+    );
   }
 
   // ── Build ────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    if (_currentQ == 0) {
-      return _buildQuestionCard(
-        context,
-        heroAsset: 'assets/images/qualification3.png',
-        title: 'Do you accept a formal trained caregiver?',
-        options: _trainOptions,
-        isSelected: (v) => v == _training,
-        onToggle: (v) => setState(() => _training = v),
-        canProceed: _training != null,
-      );
-    }
-    // Q2 · Languages (multi-select, optional — leaving all unchecked means
-    // no language requirement, so this never blocks proceeding).
     return _buildQuestionCard(
       context,
       heroAsset: 'assets/images/qualification4.png',
-      title: 'Languages the caregiver must speak (optional)',
+      title: 'Language the caregiver must speak',
       options: _langOptions,
-      isSelected: (v) => _languages.contains(v),
-      onToggle: (v) => setState(() {
-        if (_languages.contains(v)) {
-          _languages.remove(v);
-        } else {
-          _languages.add(v);
-        }
-      }),
-      canProceed: true,
+      isSelected: (v) => _language == v,
+      onToggle: (v) => setState(() => _language = v),
+      canProceed: _language != null,
     );
   }
 
@@ -276,13 +239,7 @@ class _QualificationsSelectionScreenState
                   child: Row(
                     children: [
                       GestureDetector(
-                        onTap: () {
-                          if (_currentQ > 0) {
-                            _goToQuestion(_currentQ - 1);
-                          } else {
-                            Navigator.pop(context);
-                          }
-                        },
+                        onTap: () => Navigator.pop(context),
                         child: const Icon(
                           Icons.arrow_back_ios_new_rounded,
                           color: Colors.white,

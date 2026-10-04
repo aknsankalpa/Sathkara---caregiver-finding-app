@@ -249,9 +249,22 @@ class _FamilyAccessHomeScreenState extends State<FamilyAccessHomeScreen> {
     );
   }
 
+  // One journal per patient, shared across every caregiver they hire. Tapping
+  // the preview opens the full journal, read-only for family.
   Widget _buildJournalList() {
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(
+        context,
+        '/care-journal',
+        arguments: {'patientUid': _patientUid, 'patientName': _patientName, 'canEdit': false},
+      ),
+      child: _journalEntries(_patientUid),
+    );
+  }
+
+  Widget _journalEntries(String patientUid) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: CareJournalService.streamEntries(_patientUid),
+      stream: CareJournalService.streamEntries(patientUid),
       builder: (context, snap) {
         if (!snap.hasData) {
           return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: CircularProgressIndicator(color: titleGreen)));

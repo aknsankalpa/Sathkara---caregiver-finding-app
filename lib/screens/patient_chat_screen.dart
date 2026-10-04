@@ -46,6 +46,20 @@ class _PatientChatScreenState extends State<PatientChatScreen> {
   Map<String, dynamic> _args = {};
   bool _loadedArgs = false;
   Stream<List<Map<String, dynamic>>>? _messagesStream;
+  String? _lastMarkedMessageId;
+
+  // Messages that arrive while this chat is open would otherwise leave the
+  // unread counter (and the red badge) stuck above zero after leaving.
+  void _markIncomingReadIfNeeded(List<Map<String, dynamic>> messages) {
+    if (messages.isEmpty) return;
+    final last = messages.last;
+    if (last['senderRole'] == 'patient' || last['id'] == _lastMarkedMessageId) return;
+    _lastMarkedMessageId = last['id'] as String?;
+    final bookingId = _args['bookingId'] as String?;
+    if (bookingId != null && bookingId.isNotEmpty) {
+      ChatService.markAsRead(bookingId: bookingId, readerRole: 'patient');
+    }
+  }
 
   @override
   void initState() {
@@ -411,6 +425,7 @@ class _PatientChatScreenState extends State<PatientChatScreen> {
       stream: _messagesStream,
       builder: (context, snapshot) {
         final messages = snapshot.data ?? const [];
+        _markIncomingReadIfNeeded(messages);
 
         if (messages.isEmpty) {
           return _buildEmptyPlaceholder();

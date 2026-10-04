@@ -86,6 +86,42 @@ class ChatService {
     );
   }
 
+  /// Total unread messages across all of this user's bookings, live. Drives
+  /// the badge on the profile picture, which clears once the Messages list
+  /// has been opened (see [markAllRead]).
+  static Stream<int> totalUnreadStream({required String uid, required String role}) {
+    final query = role == 'caregiver'
+        ? _firestore.collection('bookingRequests').where('caregiverId', isEqualTo: uid)
+        : _firestore.collection('bookingRequests').where('patientUid', isEqualTo: uid);
+    final field = role == 'caregiver' ? 'caregiverUnreadCount' : 'patientUnreadCount';
+    return query.snapshots().map((snap) {
+      var total = 0;
+      for (final doc in snap.docs) {
+        total += (doc.data()[field] as num?)?.toInt() ?? 0;
+      }
+      return total;
+    });
+  }
+
+  /// Resets the unread counter on every booking this user takes part in.
+  static Future<void> markAllRead({required String uid, required String role}) async {
+    final isCaregiver = role == 'caregiver';
+    final query = isCaregiver
+        ? _firestore.collection('bookingRequests').where('caregiverId', isEqualTo: uid)
+        : _firestore.collection('bookingRequests').where('patientUid', isEqualTo: uid);
+    final field = isCaregiver ? 'caregiverUnreadCount' : 'patientUnreadCount';
+    final snap = await query.get();
+    final batch = _firestore.batch();
+    var pending = 0;
+    for (final doc in snap.docs) {
+      if (((doc.data()[field] as num?)?.toInt() ?? 0) > 0) {
+        batch.update(doc.reference, {field: 0});
+        pending++;
+      }
+    }
+    if (pending > 0) await batch.commit();
+  }
+
   /// Marks messages as read by resetting the unread count for the given user role.
   static Future<void> markAsRead({
     required String bookingId,

@@ -2,9 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../services/auth_service.dart';
+import '../services/care_journal_service.dart';
 import '../services/patient_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/no_underline_text_editing_controller.dart';
+import '../widgets/remote_or_local_image.dart';
 import '../widgets/status_bar.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -70,7 +72,23 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
     if (uid != null) {
       _membersStream = PatientService.streamFamilyMembers(uid);
       _activityStream = PatientService.streamActivity(uid);
+      PatientService.getPatientProfile(uid).then((profile) {
+        AppState.hydratePatientPhoto(profile?['photoUrl'] as String?);
+      });
     }
+  }
+
+  // A family member's photo is the profile photo of their own linked account,
+  // which only exists once they've accepted the invite.
+  final Map<String, Future<String?>> _photoFutures = {};
+
+  Future<String?> _photoFor(String? linkedUid) {
+    if (linkedUid == null || linkedUid.isEmpty) return Future.value(null);
+    return _photoFutures.putIfAbsent(linkedUid, () async {
+      final profile = await PatientService.getPatientProfile(linkedUid);
+      final photo = (profile?['photoUrl'] as String?)?.trim();
+      return photo != null && photo.isNotEmpty ? photo : null;
+    });
   }
 
   String _initialsOf(String name) {
@@ -528,6 +546,8 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
                     const SizedBox(height: 18),
                     _buildFamilyMembersSection(),
                     const SizedBox(height: 22),
+                    _buildCareJournalCard(),
+                    const SizedBox(height: 22),
                     _buildActivitySection(),
                   ],
                 ),
@@ -608,22 +628,28 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
       ),
       child: Row(
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              _initialsOf(displayName),
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                color: patientNameColor,
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
+          ValueListenableBuilder<String?>(
+            valueListenable: AppState.profileImagePath,
+            builder: (context, photo, _) => Container(
+              width: 64,
+              height: 64,
+              clipBehavior: Clip.antiAlias,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
               ),
+              alignment: Alignment.center,
+              child: (photo != null && photo.isNotEmpty)
+                  ? RemoteOrLocalImage(source: photo, width: 64, height: 64, fit: BoxFit.cover)
+                  : Text(
+                      _initialsOf(displayName),
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        color: patientNameColor,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
             ),
           ),
           const SizedBox(width: 14),
@@ -716,15 +742,21 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
               ],
             ),
             const SizedBox(height: 9),
-            _buildMemberRow(
-              avatarColor: _avatarColors[0],
-              initials: _initialsOf(
-                youName?.isNotEmpty == true ? youName! : 'You',
+            ValueListenableBuilder<String?>(
+              valueListenable: AppState.profileImagePath,
+              builder: (context, photo, _) => _buildMemberRow(
+                avatarColor: _avatarColors[0],
+                initials: _initialsOf(
+                  AppState.patientName.value.trim().isNotEmpty
+                      ? AppState.patientName.value.trim()
+                      : (youName?.isNotEmpty == true ? youName! : 'You'),
+                ),
+                photoUrl: photo,
+                name: youName?.isNotEmpty == true ? youName! : 'You',
+                isYou: true,
+                subtitle: youRelation,
+                role: 'Admin',
               ),
-              name: youName?.isNotEmpty == true ? youName! : 'You',
-              isYou: true,
-              subtitle: youRelation,
-              role: 'Admin',
             ),
             ...List.generate(members.length, (i) {
               final m = members[i];
@@ -754,13 +786,17 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
                     if (uid != null)
                       PatientService.removeFamilyMember(uid, m['id'] as String);
                   },
-                  child: _buildMemberRow(
-                    avatarColor: _avatarColors[(i + 1) % _avatarColors.length],
-                    initials: _initialsOf(name),
-                    name: name,
-                    isYou: false,
-                    subtitle: _subtitleFor(relation, role, status: status),
-                    role: role,
+                  child: FutureBuilder<String?>(
+                    future: _photoFor(m['linkedUid'] as String?),
+                    builder: (context, snap) => _buildMemberRow(
+                      avatarColor: _avatarColors[(i + 1) % _avatarColors.length],
+                      initials: _initialsOf(name),
+                      photoUrl: snap.data,
+                      name: name,
+                      isYou: false,
+                      subtitle: _subtitleFor(relation, role, status: status),
+                      role: role,
+                    ),
                   ),
                 ),
               );
@@ -774,6 +810,7 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
   Widget _buildMemberRow({
     required Color avatarColor,
     required String initials,
+    String? photoUrl,
     required String name,
     required bool isYou,
     required String subtitle,
@@ -793,20 +830,23 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
           Container(
             width: 42,
             height: 42,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: avatarColor,
             ),
             alignment: Alignment.center,
-            child: Text(
-              initials,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            child: (photoUrl != null && photoUrl.isNotEmpty)
+                ? RemoteOrLocalImage(source: photoUrl, width: 42, height: 42, fit: BoxFit.cover)
+                : Text(
+                    initials,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -870,6 +910,135 @@ class _CareCircleScreenState extends State<CareCircleScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // Summary of today's journal, per the Figma "View care journal" card. The
+  // full journal (mood, vitals, checklist, timeline) opens on tap.
+  Widget _buildCareJournalCard() {
+    final uid = _uid;
+    if (uid == null) return const SizedBox.shrink();
+    final now = DateTime.now();
+    bool isToday(DateTime t) => t.year == now.year && t.month == now.month && t.day == now.day;
+
+    String clock(DateTime t) {
+      final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+      return '$hour:${t.minute.toString().padLeft(2, '0')} ${t.hour >= 12 ? 'PM' : 'AM'}';
+    }
+
+    return StreamBuilder<Map<String, dynamic>>(
+      stream: CareJournalService.streamState(uid),
+      builder: (context, stateSnap) {
+        final state = stateSnap.data ?? const {};
+        final vitals = (state['vitals'] as Map?)?.cast<String, dynamic>() ?? const {};
+        final mood = (state['mood'] as String?) ?? '—';
+        final bp = (vitals['bp'] as String?) ?? '—';
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: CareJournalService.streamEntries(uid),
+          builder: (context, entrySnap) {
+            final docs = entrySnap.data?.docs ?? const [];
+            final today = docs.where((d) {
+              final t = d.data()['createdAt'];
+              return t is Timestamp && isToday(t.toDate());
+            }).toList();
+            QueryDocumentSnapshot<Map<String, dynamic>>? incident;
+            for (final d in today) {
+              if (d.data()['flagged'] == true || d.data()['category'] == 'incident') {
+                incident = d;
+                break;
+              }
+            }
+            final incidentTime = incident == null ? null : (incident.data()['createdAt'] as Timestamp).toDate();
+
+            return GestureDetector(
+              onTap: () => Navigator.pushNamed(
+                context,
+                '/care-journal',
+                arguments: {'patientUid': uid, 'patientName': AppState.patientName.value, 'canEdit': true},
+              ),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1F3048),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.favorite_rounded, color: Color(0xFFFBBC05), size: 26),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('View care journal',
+                                  style: TextStyle(fontFamily: 'Open Sans', color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                              SizedBox(height: 2),
+                              Text('Daily notes, vitals and activities',
+                                  style: TextStyle(fontFamily: 'Open Sans', color: Color(0xFF858E9B), fontSize: 11.5, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 22),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        _journalStat('Today\'s mood is ${mood.toLowerCase()}', mood == '—' ? '—' : mood),
+                        const SizedBox(width: 8),
+                        _journalStat('Last vitals', bp),
+                        const SizedBox(width: 8),
+                        _journalStat('Entries', '${today.length} Today'),
+                      ],
+                    ),
+                    if (incident != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Icon(Icons.flag_rounded, color: Color(0xFFEF4444), size: 15),
+                          const SizedBox(width: 6),
+                          Text(
+                            '1 incident logged at ${clock(incidentTime!)}',
+                            style: const TextStyle(fontFamily: 'Open Sans', color: Color(0xFFEF4444), fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _journalStat(String label, String value) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF7D8FAA),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFamily: 'Open Sans', color: Color(0xFF0F2033), fontSize: 10, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(value,
+                style: const TextStyle(fontFamily: 'Open Sans', color: Color(0xFF0F2033), fontSize: 14, fontWeight: FontWeight.w700)),
+          ],
+        ),
       ),
     );
   }
